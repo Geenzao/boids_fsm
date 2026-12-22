@@ -1,0 +1,19 @@
+Fellwatch - Top-Down Shepherd, Sheepdog & Sheep Pixel Art Pack (16x16)
+LICENSE
+
+Copyright (c) Whitecoat Pixels. All rights reserved except as granted below.
+
+You MAY:
+- use the assets in any game, app or video, commercial or not;
+- modify the assets (recolour, edit, cut, animate) for use in your own projects;
+- credit the author if you like (appreciated, not required): Art: Whitecoat Pixels, Fellwatch.
+
+You MAY NOT:
+- resell, redistribute or share the assets themselves, alone or inside another asset pack, tileset, template or engine marketplace listing, in original or modified form;
+- use the assets to create NFTs or other blockchain tokens;
+- use the assets to train, fine-tune or evaluate machine-learning or generative AI models;
+- claim the assets as your own work.
+
+The assets are provided "as is", without warranty of any kind. The author is not liable for any claim or damage arising from their use.
+
+Free updates: v1.x updates are free for everyone who owns v1.0.

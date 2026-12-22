@@ -34,10 +34,8 @@ var _pen: Pen
 
 
 func _ready() -> void:
-	sprite.add_directional("idle", Config.SHEETS + "sheep_idle_32x32.png", [600, 200, 600, 200])
 	sprite.add_directional("walk", Config.SHEETS + "sheep_walk_32x32.png", AnimalSprite.same(130, 6))
 	sprite.add_strip("graze", Config.SHEETS + "sheep_graze_strip6_32x32.png", [300, 200, 200, 300, 200, 200])
-	sprite.add_strip("alarm", Config.SHEETS + "sheep_alarm_strip4_32x32.png", [80, 80, 200, 200], false)
 
 	(neighborhood.get_node("CollisionShape2D").shape as CircleShape2D).radius = Config.NEIGHBOR_RADIUS
 	neighborhood.area_entered.connect(_on_neighbor_entered)
