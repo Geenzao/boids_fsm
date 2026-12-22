@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://b0u7jd62wh55"]
+
+[ext_resource type="Script" uid="uid://6f1xdyvjyy3n" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/dog.tscn" id="2_dog"]
+
+[node name="Main" type="Node2D" unique_id=1170156867]
+script = ExtResource("1_main")
+
+[node name="Dog" parent="." unique_id=1088623093 instance=ExtResource("2_dog")]
+position = Vector2(640, 360)
