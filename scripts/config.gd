@@ -96,3 +96,5 @@ const WOLF_FEAR_EAT := 110.0
 # --- Debug ---
 ## Affichage des rayons, des voisins et des vitesses (touche F1).
 static var show_debug := false
+## Vitesse du jeu en ralenti (touche F2), pratique pour montrer la FSM en vidéo.
+const SLOWMO_SCALE := 0.3

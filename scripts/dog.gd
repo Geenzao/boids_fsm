@@ -38,6 +38,11 @@ func _bark() -> void:
 	sprite.play("bark")
 
 
+## Vrai si le chien peut aboyer (affiché dans le HUD).
+func bark_ready() -> bool:
+	return _bark_cooldown <= 0.0
+
+
 func _physics_process(delta: float) -> void:
 	_bark_time = maxf(_bark_time - delta, 0.0)
 	_bark_cooldown = maxf(_bark_cooldown - delta, 0.0)

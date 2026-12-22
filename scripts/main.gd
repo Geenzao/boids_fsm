@@ -1,12 +1,15 @@
 extends Node2D
 ## Scène principale : dessine le pré, crée le troupeau et les obstacles,
-## et gère la partie (chrono, score, fin).
+## et gère la partie (écran de départ, chrono, score, fin).
 ## Le tri en Y (y_sort_enabled) fait passer devant l'animal le plus bas à l'écran.
-## F1 : affiche / cache le debug. R : rejouer.
+## Entrée : commencer. F1 : debug de l'IA. F2 : ralenti. R : rejouer.
 
 const SheepScene := preload("res://scenes/sheep.tscn")
 const ObstacleScene := preload("res://scenes/obstacle.tscn")
 const WolfScene := preload("res://scenes/wolf.tscn")
+## Gardée en constante : une texture chargée dans _draw() serait libérée
+## à la fin de la fonction, et l'herbe s'afficherait en blanc.
+const TURF := preload("res://assets/fellwatch/tiles_turf.png")
 
 ## Disposition des obstacles : [type, position (base)].
 ## Ils sont au milieu du pré ; la droite est occupée par l'enclos.
@@ -25,51 +28,63 @@ const OBSTACLES := [
 
 # Couleurs tirées de la palette Fellwatch (palette/fellwatch35.hex).
 const COLOR_OUTSIDE := Color("223d30")
-const COLOR_GRASS := Color("58893c")
 const COLOR_FENCE := Color("85573a")
 
+## Après un « R », on ne remontre pas l'écran de départ.
+static var _skip_intro := false
+
 var time_left := Config.GAME_DURATION
+var started := false
 var game_over := false
 var _wolves_spawned := 0
-
-var _status: Label
-var _end_screen: Control
-var _end_label: Label
 
 @onready var flock: Node2D = $Flock
 @onready var obstacles: Node2D = $Obstacles
 @onready var wolves: Node2D = $Wolves
+@onready var dog: Node2D = $Dog
+@onready var hud: Hud = $Hud
 
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS  # pour que R marche même en pause
-	get_tree().paused = false
+	process_mode = Node.PROCESS_MODE_ALWAYS  # pour que les touches marchent même en pause
 	for child in get_children():
-		child.process_mode = Node.PROCESS_MODE_PAUSABLE
+		if child != hud:
+			child.process_mode = Node.PROCESS_MODE_PAUSABLE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # pixel art net pour tout le jeu
 	_spawn_obstacles()
 	_spawn_flock()
-	_build_hud()
+	if _skip_intro:
+		_start()
+	else:
+		hud.show_intro(true)
+		get_tree().paused = true
+
+
+func _start() -> void:
+	started = true
+	hud.show_intro(false)
+	get_tree().paused = false
 
 
 func _process(delta: float) -> void:
-	if game_over:
-		return
-	time_left = maxf(time_left - delta, 0.0)
-	_update_wolf_spawns()
-
 	var total := sheep_total()
 	var penned := sheep_penned()
 	var lost := Config.SHEEP_COUNT - total
-	_status.text = "Moutons parqués : %d / %d      Mangés : %d      Temps : %s" % [
-		penned, total, lost, _format_time(time_left)]
+	hud.update_status(penned, total, lost, time_left, dog.bark_ready())
+	hud.update_wolves(wolves.get_children())
+	if not started or game_over:
+		return
+
+	time_left = maxf(time_left - delta, 0.0)
+	_update_wolf_spawns()
 
 	if total == 0:
-		_end_game("Les loups ont mangé tout le troupeau...")
+		_end_game(false, "Les loups ont mangé tout le troupeau.")
 	elif penned == total:
-		var losses := "" if lost == 0 else "\n(%d mouton%s mangé%s par les loups)" % [lost, "s" if lost > 1 else "", "s" if lost > 1 else ""]
-		_end_game("Bravo ! Le troupeau est rentré.%s\nTemps restant : %s" % [losses, _format_time(time_left)])
+		var losses := "" if lost == 0 else "\n%d mouton%s mangé%s par les loups." % [lost, _s(lost), _s(lost)]
+		_end_game(true, "Le troupeau est rentré avec %s d'avance.%s" % [Hud.format_time(time_left), losses])
 	elif time_left <= 0.0:
-		_end_game("Temps écoulé !\n%d / %d moutons parqués, %d mangé%s." % [penned, Config.SHEEP_COUNT, lost, "s" if lost > 1 else ""])
+		_end_game(false, "Temps écoulé : %d / %d moutons parqués, %d mangé%s." % [penned, Config.SHEEP_COUNT, lost, _s(lost)])
 
 
 ## Moutons encore en vie (ceux en train d'être supprimés ne comptent plus).
@@ -101,17 +116,15 @@ func _spawn_wolf() -> void:
 		Vector2(randf_range(f.position.x, 900.0), f.position.y),
 		Vector2(randf_range(f.position.x, 900.0), f.end.y),
 	]
-	var dog: Node2D = $Dog
 	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(dog.position) > b.distance_to(dog.position))
 	var wolf := WolfScene.instantiate()
 	wolf.position = candidates[0]
 	wolves.add_child(wolf)
 
 
-func _end_game(message: String) -> void:
+func _end_game(won: bool, message: String) -> void:
 	game_over = true
-	_end_label.text = message + "\n\nR pour rejouer"
-	_end_screen.show()
+	hud.show_end(won, message)
 	get_tree().paused = true
 
 
@@ -119,11 +132,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if key.keycode == KEY_F1:
-		Config.show_debug = not Config.show_debug
-	elif key.physical_keycode == KEY_R:
-		get_tree().paused = false
-		get_tree().reload_current_scene()
+	match key.keycode:
+		KEY_ENTER, KEY_KP_ENTER:
+			if not started:
+				_start()
+		KEY_F1:
+			Config.show_debug = not Config.show_debug
+		KEY_F2:
+			Engine.time_scale = Config.SLOWMO_SCALE if Engine.time_scale == 1.0 else 1.0
+		_:
+			if key.physical_keycode == KEY_R and started:
+				_skip_intro = true
+				get_tree().paused = false
+				get_tree().reload_current_scene()
+
+
+func _s(n: int) -> String:
+	return "s" if n > 1 else ""
 
 
 # --- Mise en place ----------------------------------------------------------
@@ -145,44 +170,19 @@ func _spawn_flock() -> void:
 		flock.add_child(sheep)
 
 
-## Affichage minimal (il sera habillé à l'étape 6).
-func _build_hud() -> void:
-	var hud := CanvasLayer.new()
-	add_child(hud)
-
-	var text_style := LabelSettings.new()
-	text_style.font_size = 22
-	text_style.outline_size = 6
-	text_style.outline_color = Color("16161f")
-
-	_status = Label.new()
-	_status.label_settings = text_style
-	_status.position = Vector2(48, 2)
-	hud.add_child(_status)
-
-	_end_screen = ColorRect.new()
-	(_end_screen as ColorRect).color = Color(0, 0, 0, 0.55)
-	_end_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_end_screen.hide()
-	hud.add_child(_end_screen)
-
-	var end_style := text_style.duplicate() as LabelSettings
-	end_style.font_size = 40
-	_end_label = Label.new()
-	_end_label.label_settings = end_style
-	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_end_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_end_screen.add_child(_end_label)
-
-
-func _format_time(seconds: float) -> String:
-	var s := int(ceil(seconds))
-	return "%d:%02d" % [s / 60, s % 60]
-
-
+## Le pré : herbe de Fellwatch (tiles_turf), avec quelques variantes
+## (pâquerettes, trèfle...) comme le conseille le pack (17 % des tuiles).
 func _draw() -> void:
-	var field := Config.FIELD
 	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), COLOR_OUTSIDE)
-	draw_rect(field, COLOR_GRASS)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7  # toujours le même pré
+	var tile := 16.0 * Config.SPRITE_SCALE
+	var field := Config.FIELD
+	for y in range(int(field.size.y / tile)):
+		for x in range(int(field.size.x / tile)):
+			var col := 1  # tuile d'herbe pleine (ligne 5, colonne 1)
+			if rng.randf() < 0.17:
+				col = rng.randi_range(2, 8)  # une des 7 variantes
+			var dest := Rect2(field.position + Vector2(x, y) * tile, Vector2(tile, tile))
+			draw_texture_rect_region(TURF, dest, Rect2(col * 16, 5 * 16, 16, 16))
 	draw_rect(field, COLOR_FENCE, false, 6.0)
