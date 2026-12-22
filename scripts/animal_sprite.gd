@@ -41,9 +41,11 @@ func add_strip(anim: String, sheet: String, durations_ms: Array, loop := true) -
 
 ## Joue "<anim>_<orientation>" en choisissant l'orientation d'après la direction.
 ## Si la direction est nulle, on garde l'orientation précédente.
+## Hystérésis : près d'une diagonale on garde la vue actuelle (pas de clignotement).
 func play_facing(anim: String, direction: Vector2) -> void:
 	if direction.length_squared() > 0.0001:
-		if absf(direction.x) >= absf(direction.y):
+		var bias := 1.25 if facing == "side" else 0.8
+		if absf(direction.x) * bias >= absf(direction.y):
 			facing = "side"
 			flip_h = direction.x < 0.0
 		else:

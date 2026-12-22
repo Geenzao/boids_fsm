@@ -1,10 +1,34 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/sheep.gd" id="1_sheep"]
 [ext_resource type="Script" path="res://scripts/animal_sprite.gd" id="2_sprite"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 12.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_neighbors"]
+radius = 90.0
 
 [node name="Sheep" type="Node2D"]
 script = ExtResource("1_sheep")
 
 [node name="Sprite" type="AnimatedSprite2D" parent="."]
 script = ExtResource("2_sprite")
+
+[node name="Body" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Body"]
+position = Vector2(0, -10)
+shape = SubResource("CircleShape2D_body")
+
+[node name="Neighborhood" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Neighborhood"]
+position = Vector2(0, -10)
+shape = SubResource("CircleShape2D_neighbors")

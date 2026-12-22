@@ -1,8 +1,24 @@
+class_name Sheep
 extends Node2D
-## Un mouton. Pour l'instant : uniquement ses animations.
-## Le comportement de boid arrive à l'étape 2.
+## Un mouton = un boid (Craig Reynolds, 1987).
+##
+## À chaque image, le mouton calcule une force de pilotage (« steering ») par règle,
+## les pondère, les additionne, puis met à jour sa vitesse et sa position :
+##   1. cohésion   : aller vers le centre de ses voisins      (moveCloser du cours)
+##   2. alignement : prendre la direction moyenne des voisins (moveWith)
+##   3. séparation : s'écarter des voisins trop proches      (moveAway)
+##   + rester dans le pré, et un peu d'errance.
+##
+## Voisinage : plutôt que de tester tous les moutons (O(n²)), chaque mouton a une
+## Area2D « Neighborhood » qui détecte le « Body » des autres moutons (astuce du cours).
+
+var velocity := Vector2.ZERO
+## Liste des moutons actuellement dans le rayon de perception.
+var neighbors: Array[Sheep] = []
+var _wander_angle := 0.0
 
 @onready var sprite: AnimalSprite = $Sprite
+@onready var neighborhood: Area2D = $Neighborhood
 
 
 func _ready() -> void:
@@ -10,4 +26,120 @@ func _ready() -> void:
 	sprite.add_directional("walk", Config.SHEETS + "sheep_walk_32x32.png", AnimalSprite.same(130, 6))
 	sprite.add_strip("graze", Config.SHEETS + "sheep_graze_strip6_32x32.png", [300, 200, 200, 300, 200, 200])
 	sprite.add_strip("alarm", Config.SHEETS + "sheep_alarm_strip4_32x32.png", [80, 80, 200, 200], false)
-	sprite.play_facing("idle", Vector2.DOWN)
+
+	(neighborhood.get_node("CollisionShape2D").shape as CircleShape2D).radius = Config.NEIGHBOR_RADIUS
+	neighborhood.area_entered.connect(_on_neighbor_entered)
+	neighborhood.area_exited.connect(_on_neighbor_exited)
+
+	_wander_angle = randf() * TAU
+	velocity = Vector2.RIGHT.rotated(_wander_angle) * Config.SHEEP_CRUISE_SPEED
+
+
+func _physics_process(delta: float) -> void:
+	var force := Vector2.ZERO
+	force += _cohesion() * Config.W_COHESION
+	force += _alignment() * Config.W_ALIGNMENT
+	force += _separation() * Config.W_SEPARATION
+	force += _stay_in_field() * Config.W_BOUNDS
+	force += _wander(delta) * Config.W_WANDER
+	force = (force * Config.SHEEP_STEER_ACCEL).limit_length(Config.SHEEP_MAX_ACCEL)
+	velocity += force * delta
+
+	# Les règles orientent le mouton ; sa vitesse, elle, revient doucement
+	# à la vitesse de croisière (après une accélération, il se calme).
+	var speed := move_toward(velocity.length(), Config.SHEEP_CRUISE_SPEED, Config.SHEEP_SPEED_RELAX * delta)
+	velocity = velocity.normalized() * minf(speed, Config.SHEEP_MAX_SPEED)
+	position += velocity * delta
+	position = position.clamp(Config.FIELD.position, Config.FIELD.end)
+
+	_animate()
+	queue_redraw()
+
+
+# --- Les règles -------------------------------------------------------------
+# Chaque règle renvoie un vecteur d'environ 1 au maximum ;
+# il est pondéré (W_...) puis ajouté à la vitesse.
+
+## Vers le centre des voisins, d'autant plus fort qu'on en est loin.
+func _cohesion() -> Vector2:
+	if neighbors.is_empty():
+		return Vector2.ZERO
+	var center := Vector2.ZERO
+	for other in neighbors:
+		center += other.position
+	center /= neighbors.size()
+	return (center - position) / Config.NEIGHBOR_RADIUS
+
+
+## Corrige sa vitesse vers la vitesse moyenne des voisins.
+func _alignment() -> Vector2:
+	if neighbors.is_empty():
+		return Vector2.ZERO
+	var average := Vector2.ZERO
+	for other in neighbors:
+		average += other.velocity
+	average /= neighbors.size()
+	return (average - velocity) / Config.SHEEP_CRUISE_SPEED
+
+
+## S'écarte de chaque voisin trop proche : 1 au contact, 0 à SEPARATION_RADIUS.
+func _separation() -> Vector2:
+	var push := Vector2.ZERO
+	for other in neighbors:
+		var away: Vector2 = position - other.position
+		var d := away.length()
+		if d < Config.SEPARATION_RADIUS and d > 0.001:
+			push += away / d * (1.0 - d / Config.SEPARATION_RADIUS)
+	return push
+
+
+func _stay_in_field() -> Vector2:
+	var inner := Config.FIELD.grow(-Config.BOUNDS_MARGIN)
+	var back := Vector2.ZERO
+	if position.x < inner.position.x: back.x = 1
+	elif position.x > inner.end.x: back.x = -1
+	if position.y < inner.position.y: back.y = 1
+	elif position.y > inner.end.y: back.y = -1
+	return back
+
+
+## Une direction qui tourne au hasard, petit à petit.
+func _wander(delta: float) -> Vector2:
+	_wander_angle += randf_range(-1.0, 1.0) * Config.WANDER_JITTER * delta
+	return Vector2.RIGHT.rotated(_wander_angle)
+
+
+# --- Voisinage (Area2D) -----------------------------------------------------
+
+func _on_neighbor_entered(area: Area2D) -> void:
+	var other := area.get_parent() as Sheep
+	if other != null and other != self and not neighbors.has(other):
+		neighbors.append(other)
+
+
+func _on_neighbor_exited(area: Area2D) -> void:
+	neighbors.erase(area.get_parent())
+
+
+# --- Affichage --------------------------------------------------------------
+
+func _animate() -> void:
+	var speed := velocity.length()
+	if speed < 8.0:
+		sprite.play("graze")
+		sprite.speed_scale = 1.0
+	else:
+		sprite.play_facing("walk", velocity)
+		# Les pattes vont plus vite quand le mouton court.
+		sprite.speed_scale = clampf(speed / Config.SHEEP_CRUISE_SPEED, 0.6, 4.0)
+
+
+func _draw() -> void:
+	if not Config.show_debug:
+		return
+	var eye := Vector2(0, -10)
+	draw_arc(eye, Config.NEIGHBOR_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.07))
+	draw_arc(eye, Config.SEPARATION_RADIUS, 0, TAU, 24, Color(1, 0.3, 0.3, 0.3))
+	for other in neighbors:
+		draw_line(eye, other.position - position + eye, Color(1, 1, 1, 0.1))
+	draw_line(eye, eye + velocity * 0.8, Color(1, 0.85, 0.2), 2.0)

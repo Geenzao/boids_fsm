@@ -15,3 +15,35 @@ const FIELD := Rect2(40, 40, 1200, 640)
 # --- Chien (joueur) ---
 const DOG_SPEED := 320.0
 const DOG_RADIUS := 14.0
+
+# --- Moutons (boids) ---
+const SHEEP_COUNT := 25
+## Vitesse « de croisière » quand le troupeau est calme (px/s).
+const SHEEP_CRUISE_SPEED := 40.0
+## Vitesse maximale (servira quand ils fuiront le chien).
+const SHEEP_MAX_SPEED := 220.0
+## Accélération donnée par une règle de poids 1 (px/s²).
+const SHEEP_STEER_ACCEL := 120.0
+## Accélération maximale : plus c'est bas, plus les virages sont doux (px/s²).
+const SHEEP_MAX_ACCEL := 300.0
+## Vitesse à laquelle la vitesse revient à la croisière (px/s²).
+const SHEEP_SPEED_RELAX := 60.0
+## Rayon de perception : on ne voit que les voisins à moins de cette distance.
+const NEIGHBOR_RADIUS := 90.0
+## En dessous de cette distance, un voisin est « trop près ».
+const SEPARATION_RADIUS := 50.0
+## Distance au bord du pré à partir de laquelle on fait demi-tour.
+const BOUNDS_MARGIN := 60.0
+## Vitesse de variation de la direction d'errance (rad/s).
+const WANDER_JITTER := 15.0
+
+# Poids des règles (on additionne les forces pondérées).
+const W_COHESION := 0.7    # aller vers le centre des voisins
+const W_ALIGNMENT := 1.0   # aller dans la même direction que les voisins
+const W_SEPARATION := 3.0  # ne pas se rentrer dedans
+const W_BOUNDS := 2.0      # rester dans le pré
+const W_WANDER := 0.3      # un peu d'errance pour que le troupeau se promène
+
+# --- Debug ---
+## Affichage des rayons, des voisins et des vitesses (touche F1).
+static var show_debug := false
