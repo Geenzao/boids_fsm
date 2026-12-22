@@ -53,15 +53,45 @@ const W_ALIGNMENT := 1.0   # aller dans la même direction que les voisins
 const W_SEPARATION := 3.0  # ne pas se rentrer dedans
 const W_BOUNDS := 2.0      # rester dans le pré
 const W_WANDER := 0.3      # un peu d'errance pour que le troupeau se promène
-const W_FLEE := 5.0        # fuir le chien (et plus tard les loups)
+const W_FLEE := 5.0        # fuir le chien et les loups
 const W_AVOID := 4.0       # contourner les obstacles
 const W_SEEK := 1.5        # aller vers l'enclos (la « cible »)
 
 # --- Enclos et partie ---
 ## Les moutons à moins de cette distance de l'ouverture sont attirés dedans.
-const PEN_ATTRACT_RADIUS := 200.0
+const PEN_ATTRACT_RADIUS := 120.0
 ## Durée d'une partie (s).
 const GAME_DURATION := 150.0
+
+# --- Loups (machine à états) ---
+## Moment d'arrivée de chaque loup (secondes depuis le début de la partie).
+const WOLF_SPAWN_TIMES := [2.0, 6.0]
+const WOLF_RADIUS := 12.0
+const WOLF_PROWL_SPEED := 70.0    # RÔDE
+const WOLF_STALK_SPEED := 55.0    # TRAQUE : lent et discret
+const WOLF_ATTACK_SPEED := 280.0  # ATTAQUE : bond (moins vite que le chien)
+const WOLF_FLEE_SPEED := 260.0    # FUITE
+## Distance à laquelle le loup voit les moutons.
+const WOLF_SIGHT_RADIUS := 320.0
+## Un mouton est « isolé » s'il a au plus ce nombre de voisins.
+const WOLF_ISOLATED_MAX_NEIGHBORS := 2
+## TRAQUE -> ATTAQUE quand la proie est à moins de cette distance.
+const WOLF_LUNGE_DISTANCE := 90.0
+## Distance de morsure (ATTAQUE -> MANGE).
+const WOLF_KILL_DISTANCE := 22.0
+## Durée max d'un bond : au-delà, l'attaque est ratée.
+const WOLF_ATTACK_DURATION := 1.0
+const WOLF_EAT_DURATION := 4.0
+## Le loup fuit si le chien est plus près que ça...
+const WOLF_DOG_FEAR_RADIUS := 170.0
+## ... et arrête de fuir quand il en est à cette distance.
+const WOLF_SAFE_DISTANCE := 380.0
+## Rayon de peur des moutons pour le loup, selon son état
+## (un loup qui traque est discret, un loup qui bondit sème la panique).
+const WOLF_FEAR_PROWL := 90.0
+const WOLF_FEAR_STALK := 50.0
+const WOLF_FEAR_ATTACK := 170.0
+const WOLF_FEAR_EAT := 110.0
 
 # --- Debug ---
 ## Affichage des rayons, des voisins et des vitesses (touche F1).

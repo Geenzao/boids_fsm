@@ -6,6 +6,7 @@ extends Node2D
 
 const SheepScene := preload("res://scenes/sheep.tscn")
 const ObstacleScene := preload("res://scenes/obstacle.tscn")
+const WolfScene := preload("res://scenes/wolf.tscn")
 
 ## Disposition des obstacles : [type, position (base)].
 ## Ils sont au milieu du pré ; la droite est occupée par l'enclos.
@@ -29,6 +30,7 @@ const COLOR_FENCE := Color("85573a")
 
 var time_left := Config.GAME_DURATION
 var game_over := false
+var _wolves_spawned := 0
 
 var _status: Label
 var _end_screen: Control
@@ -36,6 +38,7 @@ var _end_label: Label
 
 @onready var flock: Node2D = $Flock
 @onready var obstacles: Node2D = $Obstacles
+@onready var wolves: Node2D = $Wolves
 
 
 func _ready() -> void:
@@ -52,26 +55,57 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	time_left = maxf(time_left - delta, 0.0)
+	_update_wolf_spawns()
+
 	var total := sheep_total()
 	var penned := sheep_penned()
-	_status.text = "Moutons parqués : %d / %d      Temps : %s" % [penned, total, _format_time(time_left)]
+	var lost := Config.SHEEP_COUNT - total
+	_status.text = "Moutons parqués : %d / %d      Mangés : %d      Temps : %s" % [
+		penned, total, lost, _format_time(time_left)]
 
-	if total > 0 and penned == total:
-		_end_game("Bravo ! Tout le troupeau est rentré.\nTemps restant : %s" % _format_time(time_left))
+	if total == 0:
+		_end_game("Les loups ont mangé tout le troupeau...")
+	elif penned == total:
+		var losses := "" if lost == 0 else "\n(%d mouton%s mangé%s par les loups)" % [lost, "s" if lost > 1 else "", "s" if lost > 1 else ""]
+		_end_game("Bravo ! Le troupeau est rentré.%s\nTemps restant : %s" % [losses, _format_time(time_left)])
 	elif time_left <= 0.0:
-		_end_game("Temps écoulé !\n%d / %d moutons parqués." % [penned, total])
+		_end_game("Temps écoulé !\n%d / %d moutons parqués, %d mangé%s." % [penned, Config.SHEEP_COUNT, lost, "s" if lost > 1 else ""])
+
+
+## Moutons encore en vie (ceux en train d'être supprimés ne comptent plus).
+func living_sheep() -> Array:
+	return get_tree().get_nodes_in_group("sheep").filter(func(s: Node) -> bool: return not s.is_queued_for_deletion())
 
 
 func sheep_total() -> int:
-	return flock.get_child_count()
+	return living_sheep().size()
 
 
 func sheep_penned() -> int:
-	var count := 0
-	for sheep: Sheep in flock.get_children():
-		if sheep.penned:
-			count += 1
-	return count
+	return living_sheep().filter(func(s: Sheep) -> bool: return s.penned).size()
+
+
+## Les loups arrivent au fil de la partie (Config.WOLF_SPAWN_TIMES).
+func _update_wolf_spawns() -> void:
+	var elapsed := Config.GAME_DURATION - time_left
+	while _wolves_spawned < Config.WOLF_SPAWN_TIMES.size() and elapsed >= Config.WOLF_SPAWN_TIMES[_wolves_spawned]:
+		_spawn_wolf()
+		_wolves_spawned += 1
+
+
+## Un loup entre par un bord du pré (gauche, haut ou bas), loin du chien.
+func _spawn_wolf() -> void:
+	var f := Config.FIELD.grow(-24.0)
+	var candidates := [
+		Vector2(f.position.x, randf_range(f.position.y, f.end.y)),
+		Vector2(randf_range(f.position.x, 900.0), f.position.y),
+		Vector2(randf_range(f.position.x, 900.0), f.end.y),
+	]
+	var dog: Node2D = $Dog
+	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(dog.position) > b.distance_to(dog.position))
+	var wolf := WolfScene.instantiate()
+	wolf.position = candidates[0]
+	wolves.add_child(wolf)
 
 
 func _end_game(message: String) -> void:

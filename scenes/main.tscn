@@ -18,5 +18,8 @@ y_sort_enabled = true
 y_sort_enabled = true
 script = ExtResource("3_pen")
 
+[node name="Wolves" type="Node2D" parent="." unique_id=1019670392]
+y_sort_enabled = true
+
 [node name="Dog" parent="." unique_id=1088623093 instance=ExtResource("2_dog")]
 position = Vector2(140, 360)

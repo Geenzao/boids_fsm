@@ -12,6 +12,7 @@ var _bark_cooldown := 0.0  # on ne peut pas aboyer en continu
 
 func _ready() -> void:
 	add_to_group("scary")
+	add_to_group("dog")
 	sprite.add_directional("idle", Config.SHEETS + "dog_idle_32x32.png", [500, 150, 500, 150])
 	sprite.add_directional("run", Config.SHEETS + "dog_run_32x32.png", AnimalSprite.same(70, 6))
 	sprite.add_strip("bark", Config.SHEETS + "dog_bark_strip4_32x32.png", [80, 60, 120, 140], false)

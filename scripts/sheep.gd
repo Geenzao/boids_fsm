@@ -21,6 +21,9 @@ extends Node2D
 var velocity := Vector2.ZERO
 ## Liste des moutons actuellement dans le rayon de perception.
 var neighbors: Array[Sheep] = []
+## Les voisins « du même côté » : parqués avec parqués, libres avec libres.
+## Cohésion et alignement ne suivent qu'eux (la séparation, elle, vaut pour tous).
+var flockmates: Array[Sheep] = []
 ## Vrai une fois le mouton entré dans l'enclos (définitif).
 var penned := false
 var _wander_angle := 0.0
@@ -43,9 +46,19 @@ func _ready() -> void:
 	_wander_angle = randf() * TAU
 	velocity = Vector2.RIGHT.rotated(_wander_angle) * Config.SHEEP_CRUISE_SPEED
 	_pen = get_tree().get_first_node_in_group("pen")
+	add_to_group("sheep")
+
+
+## Mordu par un loup.
+func die() -> void:
+	Fx.spawn(get_parent(), "fx_bite_strip4_32x32.png", 32, [40, 50, 70, 90], position + Vector2(0, -14))
+	queue_free()
 
 
 func _physics_process(delta: float) -> void:
+	# Un voisin mangé par un loup disparaît : on le retire de la liste.
+	neighbors = neighbors.filter(func(other) -> bool: return is_instance_valid(other) and not other.is_queued_for_deletion())
+	flockmates = neighbors.filter(func(other: Sheep) -> bool: return other.penned == penned)
 	if not penned and _pen != null and _pen.interior.has_point(position):
 		penned = true
 
@@ -86,23 +99,23 @@ func _physics_process(delta: float) -> void:
 
 ## Vers le centre des voisins, d'autant plus fort qu'on en est loin.
 func _cohesion() -> Vector2:
-	if neighbors.is_empty():
+	if flockmates.is_empty():
 		return Vector2.ZERO
 	var center := Vector2.ZERO
-	for other in neighbors:
+	for other in flockmates:
 		center += other.position
-	center /= neighbors.size()
+	center /= flockmates.size()
 	return (center - position) / Config.NEIGHBOR_RADIUS
 
 
 ## Corrige sa vitesse vers la vitesse moyenne des voisins.
 func _alignment() -> Vector2:
-	if neighbors.is_empty():
+	if flockmates.is_empty():
 		return Vector2.ZERO
 	var average := Vector2.ZERO
-	for other in neighbors:
+	for other in flockmates:
 		average += other.velocity
-	average /= neighbors.size()
+	average /= flockmates.size()
 	return (average - velocity) / Config.SHEEP_CRUISE_SPEED
 
 
@@ -146,7 +159,8 @@ func _flee() -> Vector2:
 func _seek_pen() -> Vector2:
 	if _pen == null:
 		return Vector2.ZERO
-	if position.distance_to(_pen.gate) > Config.PEN_ATTRACT_RADIUS:
+	# Seulement devant l'ouverture (à gauche du mur), pas au-dessus ou au-dessous.
+	if position.x > _pen.gate.x or position.distance_to(_pen.gate) > Config.PEN_ATTRACT_RADIUS:
 		return Vector2.ZERO
 	return (_pen.gate + Vector2(60, 0) - position).normalized()
 
