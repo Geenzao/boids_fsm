@@ -7,7 +7,11 @@ extends Node2D
 ##   1. cohésion   : aller vers le centre de ses voisins      (moveCloser du cours)
 ##   2. alignement : prendre la direction moyenne des voisins (moveWith)
 ##   3. séparation : s'écarter des voisins trop proches      (moveAway)
-##   + rester dans le pré, et un peu d'errance.
+##   + rester dans le pré, et un peu d'errance,
+##   + fuir ce qui fait peur (groupe "scary" : le chien, plus tard les loups),
+##   + contourner les obstacles (groupe "obstacles").
+## La peur se propage toute seule : les moutons proches du chien accélèrent,
+## et l'alignement entraîne le reste du troupeau.
 ##
 ## Voisinage : plutôt que de tester tous les moutons (O(n²)), chaque mouton a une
 ## Area2D « Neighborhood » qui détecte le « Body » des autres moutons (astuce du cours).
@@ -42,6 +46,8 @@ func _physics_process(delta: float) -> void:
 	force += _separation() * Config.W_SEPARATION
 	force += _stay_in_field() * Config.W_BOUNDS
 	force += _wander(delta) * Config.W_WANDER
+	force += _flee() * Config.W_FLEE
+	force += _avoid_obstacles() * Config.W_AVOID
 	force = (force * Config.SHEEP_STEER_ACCEL).limit_length(Config.SHEEP_MAX_ACCEL)
 	velocity += force * delta
 
@@ -51,6 +57,7 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.normalized() * minf(speed, Config.SHEEP_MAX_SPEED)
 	position += velocity * delta
 	position = position.clamp(Config.FIELD.position, Config.FIELD.end)
+	_push_out_of_obstacles()
 
 	_animate()
 	queue_redraw()
@@ -101,6 +108,45 @@ func _stay_in_field() -> Vector2:
 	if position.y < inner.position.y: back.y = 1
 	elif position.y > inner.end.y: back.y = -1
 	return back
+
+
+## Fuir tout ce qui fait peur : 1 au contact, 0 au bord du rayon de peur.
+## Chaque membre du groupe "scary" donne son rayon via fear_radius()
+## (celui du chien grandit quand il aboie).
+func _flee() -> Vector2:
+	var away_total := Vector2.ZERO
+	for threat in get_tree().get_nodes_in_group("scary"):
+		var radius: float = threat.fear_radius()
+		var away: Vector2 = position - threat.position
+		var d := away.length()
+		if d < radius and d > 0.001:
+			away_total += away / d * (1.0 - d / radius)
+	return away_total
+
+
+## Éviter les obstacles : on s'en écarte, mais surtout on glisse sur le côté
+## (composante tangentielle) pour les contourner au lieu de rebondir dessus.
+func _avoid_obstacles() -> Vector2:
+	var push := Vector2.ZERO
+	for obstacle: Obstacle in get_tree().get_nodes_in_group("obstacles"):
+		var away := position - obstacle.position
+		var gap := away.length() - obstacle.radius - Config.SHEEP_RADIUS
+		if gap < Config.AVOID_DISTANCE and away != Vector2.ZERO:
+			var normal := away.normalized()
+			var tangent := normal.orthogonal()
+			if tangent.dot(velocity) < 0.0:
+				tangent = -tangent  # on contourne du côté où l'on allait déjà
+			push += (normal + tangent) * (1.0 - maxf(gap, 0.0) / Config.AVOID_DISTANCE)
+	return push
+
+
+## Filet de sécurité : si un mouton est poussé dans un obstacle, on le ressort.
+func _push_out_of_obstacles() -> void:
+	for obstacle: Obstacle in get_tree().get_nodes_in_group("obstacles"):
+		var away := position - obstacle.position
+		var min_dist := obstacle.radius + Config.SHEEP_RADIUS
+		if away.length() < min_dist:
+			position = obstacle.position + (away.normalized() if away != Vector2.ZERO else Vector2.UP) * min_dist
 
 
 ## Une direction qui tourne au hasard, petit à petit.

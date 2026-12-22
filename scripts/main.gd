@@ -4,6 +4,22 @@ extends Node2D
 ## F1 : affiche / cache le debug des boids.
 
 const SheepScene := preload("res://scenes/sheep.tscn")
+const ObstacleScene := preload("res://scenes/obstacle.tscn")
+
+## Disposition des obstacles : [type, position (base)].
+## Ils sont au milieu du pré ; la droite reste libre pour l'enclos.
+const OBSTACLES := [
+	[Obstacle.Kind.BOULDER_LARGE, Vector2(560, 230)],
+	[Obstacle.Kind.BOULDER_SMALL, Vector2(610, 265)],
+	[Obstacle.Kind.TREE, Vector2(720, 170)],
+	[Obstacle.Kind.BOULDER_LARGE, Vector2(800, 400)],
+	[Obstacle.Kind.BOULDER_SMALL, Vector2(760, 430)],
+	[Obstacle.Kind.TREE, Vector2(600, 540)],
+	[Obstacle.Kind.BOULDER_SMALL, Vector2(470, 620)],
+	[Obstacle.Kind.STANDING_STONE, Vector2(940, 200)],
+	[Obstacle.Kind.TREE, Vector2(920, 600)],
+	[Obstacle.Kind.BOULDER_LARGE, Vector2(300, 140)],
+]
 
 # Couleurs tirées de la palette Fellwatch (palette/fellwatch35.hex).
 const COLOR_OUTSIDE := Color("223d30")
@@ -11,10 +27,20 @@ const COLOR_GRASS := Color("58893c")
 const COLOR_FENCE := Color("85573a")
 
 @onready var flock: Node2D = $Flock
+@onready var obstacles: Node2D = $Obstacles
 
 
 func _ready() -> void:
+	_spawn_obstacles()
 	_spawn_flock()
+
+
+func _spawn_obstacles() -> void:
+	for entry in OBSTACLES:
+		var obstacle: Obstacle = ObstacleScene.instantiate()
+		obstacle.kind = entry[0]
+		obstacle.position = entry[1]
+		obstacles.add_child(obstacle)
 
 
 func _unhandled_input(event: InputEvent) -> void:
