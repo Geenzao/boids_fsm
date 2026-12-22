@@ -39,6 +39,11 @@ func _ready() -> void:
 	add_child(shape)
 
 
+## Point de l'obstacle le plus proche de p (pour un cercle : son centre).
+func closest_point(_p: Vector2) -> Vector2:
+	return position
+
+
 func _draw() -> void:
 	if Config.show_debug:
 		draw_arc(Vector2.ZERO, radius, 0, TAU, 24, Color(1, 0.6, 0.2, 0.8), 2.0)

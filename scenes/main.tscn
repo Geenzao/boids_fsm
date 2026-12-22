@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://6f1xdyvjyy3n" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/dog.tscn" id="2_dog"]
+[ext_resource type="Script" uid="uid://bwbgwdipgfjgl" path="res://scripts/pen.gd" id="3_pen"]
 
 [node name="Main" type="Node2D" unique_id=1170156867]
 y_sort_enabled = true
@@ -12,6 +13,10 @@ y_sort_enabled = true
 
 [node name="Obstacles" type="Node2D" parent="." unique_id=47030737]
 y_sort_enabled = true
+
+[node name="Pen" type="Node2D" parent="." unique_id=1556551238]
+y_sort_enabled = true
+script = ExtResource("3_pen")
 
 [node name="Dog" parent="." unique_id=1088623093 instance=ExtResource("2_dog")]
 position = Vector2(140, 360)

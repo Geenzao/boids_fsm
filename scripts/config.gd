@@ -10,7 +10,7 @@ const SPRITE_SCALE := 2.0
 
 # --- Terrain ---
 ## Zone de jeu (le pré). Tout ce qui bouge reste à l'intérieur.
-const FIELD := Rect2(40, 40, 1200, 640)
+const FIELD := Rect2(32, 32, 1216, 640)  # aligné sur une grille de 32 px
 
 # --- Chien (joueur) ---
 const DOG_SPEED := 320.0
@@ -55,6 +55,13 @@ const W_BOUNDS := 2.0      # rester dans le pré
 const W_WANDER := 0.3      # un peu d'errance pour que le troupeau se promène
 const W_FLEE := 5.0        # fuir le chien (et plus tard les loups)
 const W_AVOID := 4.0       # contourner les obstacles
+const W_SEEK := 1.5        # aller vers l'enclos (la « cible »)
+
+# --- Enclos et partie ---
+## Les moutons à moins de cette distance de l'ouverture sont attirés dedans.
+const PEN_ATTRACT_RADIUS := 200.0
+## Durée d'une partie (s).
+const GAME_DURATION := 150.0
 
 # --- Debug ---
 ## Affichage des rayons, des voisins et des vitesses (touche F1).

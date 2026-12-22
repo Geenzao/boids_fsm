@@ -9,9 +9,11 @@ extends Node2D
 ##   3. séparation : s'écarter des voisins trop proches      (moveAway)
 ##   + rester dans le pré, et un peu d'errance,
 ##   + fuir ce qui fait peur (groupe "scary" : le chien, plus tard les loups),
-##   + contourner les obstacles (groupe "obstacles").
+##   + contourner les obstacles (groupe "obstacles" : rochers, arbres, murs),
+##   + près de l'ouverture de l'enclos, aller vers l'intérieur (la « cible »).
 ## La peur se propage toute seule : les moutons proches du chien accélèrent,
 ## et l'alignement entraîne le reste du troupeau.
+## Un mouton entré dans l'enclos est « parqué » : il ne fuit plus, reste dedans et broute.
 ##
 ## Voisinage : plutôt que de tester tous les moutons (O(n²)), chaque mouton a une
 ## Area2D « Neighborhood » qui détecte le « Body » des autres moutons (astuce du cours).
@@ -19,7 +21,10 @@ extends Node2D
 var velocity := Vector2.ZERO
 ## Liste des moutons actuellement dans le rayon de perception.
 var neighbors: Array[Sheep] = []
+## Vrai une fois le mouton entré dans l'enclos (définitif).
+var penned := false
 var _wander_angle := 0.0
+var _pen: Pen
 
 @onready var sprite: AnimalSprite = $Sprite
 @onready var neighborhood: Area2D = $Neighborhood
@@ -37,23 +42,35 @@ func _ready() -> void:
 
 	_wander_angle = randf() * TAU
 	velocity = Vector2.RIGHT.rotated(_wander_angle) * Config.SHEEP_CRUISE_SPEED
+	_pen = get_tree().get_first_node_in_group("pen")
 
 
 func _physics_process(delta: float) -> void:
+	if not penned and _pen != null and _pen.interior.has_point(position):
+		penned = true
+
 	var force := Vector2.ZERO
-	force += _cohesion() * Config.W_COHESION
-	force += _alignment() * Config.W_ALIGNMENT
-	force += _separation() * Config.W_SEPARATION
-	force += _stay_in_field() * Config.W_BOUNDS
-	force += _wander(delta) * Config.W_WANDER
-	force += _flee() * Config.W_FLEE
+	var cruise := Config.SHEEP_CRUISE_SPEED
+	if penned:
+		# Dans l'enclos : on ne garde que la séparation, on reste dedans et on se calme.
+		force += _separation() * Config.W_SEPARATION
+		force += _stay_in(_pen.interior.grow(-24.0)) * Config.W_BOUNDS
+		cruise = 0.0
+	else:
+		force += _cohesion() * Config.W_COHESION
+		force += _alignment() * Config.W_ALIGNMENT
+		force += _separation() * Config.W_SEPARATION
+		force += _stay_in(Config.FIELD.grow(-Config.BOUNDS_MARGIN)) * Config.W_BOUNDS
+		force += _wander(delta) * Config.W_WANDER
+		force += _flee() * Config.W_FLEE
+		force += _seek_pen() * Config.W_SEEK
 	force += _avoid_obstacles() * Config.W_AVOID
 	force = (force * Config.SHEEP_STEER_ACCEL).limit_length(Config.SHEEP_MAX_ACCEL)
 	velocity += force * delta
 
 	# Les règles orientent le mouton ; sa vitesse, elle, revient doucement
 	# à la vitesse de croisière (après une accélération, il se calme).
-	var speed := move_toward(velocity.length(), Config.SHEEP_CRUISE_SPEED, Config.SHEEP_SPEED_RELAX * delta)
+	var speed := move_toward(velocity.length(), cruise, Config.SHEEP_SPEED_RELAX * delta)
 	velocity = velocity.normalized() * minf(speed, Config.SHEEP_MAX_SPEED)
 	position += velocity * delta
 	position = position.clamp(Config.FIELD.position, Config.FIELD.end)
@@ -100,8 +117,8 @@ func _separation() -> Vector2:
 	return push
 
 
-func _stay_in_field() -> Vector2:
-	var inner := Config.FIELD.grow(-Config.BOUNDS_MARGIN)
+## Revenir vers l'intérieur d'un rectangle (le pré, ou l'enclos une fois parqué).
+func _stay_in(inner: Rect2) -> Vector2:
 	var back := Vector2.ZERO
 	if position.x < inner.position.x: back.x = 1
 	elif position.x > inner.end.x: back.x = -1
@@ -124,13 +141,24 @@ func _flee() -> Vector2:
 	return away_total
 
 
+## La « cible » : près de l'ouverture de l'enclos, on est attiré vers l'intérieur.
+## (on vise un point juste derrière l'ouverture pour passer bien au milieu)
+func _seek_pen() -> Vector2:
+	if _pen == null:
+		return Vector2.ZERO
+	if position.distance_to(_pen.gate) > Config.PEN_ATTRACT_RADIUS:
+		return Vector2.ZERO
+	return (_pen.gate + Vector2(60, 0) - position).normalized()
+
+
 ## Éviter les obstacles : on s'en écarte, mais surtout on glisse sur le côté
 ## (composante tangentielle) pour les contourner au lieu de rebondir dessus.
+## Rochers et murs donnent leur point le plus proche via closest_point().
 func _avoid_obstacles() -> Vector2:
 	var push := Vector2.ZERO
-	for obstacle: Obstacle in get_tree().get_nodes_in_group("obstacles"):
-		var away := position - obstacle.position
-		var gap := away.length() - obstacle.radius - Config.SHEEP_RADIUS
+	for obstacle in get_tree().get_nodes_in_group("obstacles"):
+		var away: Vector2 = position - obstacle.closest_point(position)
+		var gap: float = away.length() - obstacle.radius - Config.SHEEP_RADIUS
 		if gap < Config.AVOID_DISTANCE and away != Vector2.ZERO:
 			var normal := away.normalized()
 			var tangent := normal.orthogonal()
@@ -142,11 +170,12 @@ func _avoid_obstacles() -> Vector2:
 
 ## Filet de sécurité : si un mouton est poussé dans un obstacle, on le ressort.
 func _push_out_of_obstacles() -> void:
-	for obstacle: Obstacle in get_tree().get_nodes_in_group("obstacles"):
-		var away := position - obstacle.position
-		var min_dist := obstacle.radius + Config.SHEEP_RADIUS
+	for obstacle in get_tree().get_nodes_in_group("obstacles"):
+		var closest: Vector2 = obstacle.closest_point(position)
+		var away := position - closest
+		var min_dist: float = obstacle.radius + Config.SHEEP_RADIUS
 		if away.length() < min_dist:
-			position = obstacle.position + (away.normalized() if away != Vector2.ZERO else Vector2.UP) * min_dist
+			position = closest + (away.normalized() if away != Vector2.ZERO else Vector2.UP) * min_dist
 
 
 ## Une direction qui tourne au hasard, petit à petit.
